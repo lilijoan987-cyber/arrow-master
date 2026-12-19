@@ -1,0 +1,278 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Arrow Master 3.0</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#101827;color:white;
+ font-family:Arial,sans-serif;text-align:center;
+}
+header{padding:15px;background:#17243a}
+h1{margin:5px;color:#ffd166}
+#stats{display:flex;justify-content:center;gap:15px;flex-wrap:wrap;margin:12px}
+.stat{background:#243650;padding:10px 15px;border-radius:10px}
+canvas{
+ background:linear-gradient(#80d8ff 0%,#d9f5ff 70%,#6ab04c 70%);
+ width:min(95vw,900px);height:auto;
+ border:4px solid #fff;border-radius:12px;
+ display:block;margin:auto;touch-action:manipulation;
+}
+button{
+ border:0;border-radius:9px;padding:12px 18px;
+ margin:5px;background:#ffd166;color:#182235;
+ font-weight:bold;cursor:pointer;font-size:15px;
+}
+button:hover{filter:brightness(1.1)}
+#message{font-size:18px;min-height:28px;margin:10px}
+#shop{display:none;background:#17243a;padding:15px;margin:15px auto;max-width:600px;border-radius:12px}
+#shop button{background:#6c9cff;color:white}
+.small{color:#b9c7d9;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+<h1>🏹 ARROW MASTER 3.0</h1>
+<div class="small">Aim • Shoot • Earn Coins • Become a Champion</div>
+</header>
+
+<div id="stats">
+ <div class="stat">⭐ Level: <span id="level">1</span></div>
+ <div class="stat">🎯 Score: <span id="score">0</span></div>
+ <div class="stat">🏹 Arrows: <span id="arrows">10</span></div>
+ <div class="stat">💰 Coins: <span id="coins">0</span></div>
+ <div class="stat">🏆 Best: <span id="best">0</span></div>
+</div>
+
+<canvas id="game" width="900" height="450"></canvas>
+<div id="message">Click or tap the game to shoot!</div>
+
+<div>
+<button onclick="startGame()">▶ START / RETRY</button>
+<button onclick="togglePause()">⏸ PAUSE</button>
+<button onclick="nextLevel()">NEXT LEVEL ➜</button>
+<button onclick="showShop()">🏪 BOW SHOP</button>
+</div>
+
+<div id="shop">
+<h2>🏹 BOW SHOP</h2>
+<p id="shopCoins"></p>
+<div id="bowOptions"></div>
+<button onclick="closeShop()">CLOSE SHOP</button>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+
+let level=1,score=0,arrows=10,hits=0;
+let coins=Number(localStorage.getItem("amCoins"))||0;
+let best=Number(localStorage.getItem("amBest"))||0;
+let highest=Number(localStorage.getItem("amLevel"))||1;
+let paused=false,playing=false,completed=false;
+let shots=[],particles=[];
+let target={x:700,y:210,r:35,dir:1,speed:2.5};
+let bowNames=["Wooden","Golden","Magic","Diamond","Royal"];
+let bowPrices=[0,100,250,500,1000];
+let owned=JSON.parse(localStorage.getItem("amOwned")||"[0]");
+let selected=Number(localStorage.getItem("amSelected"))||0;
+let power=0;
+
+function updateStats(){
+ document.getElementById("level").textContent=level;
+ document.getElementById("score").textContent=score;
+ document.getElementById("arrows").textContent=arrows;
+ document.getElementById("coins").textContent=coins;
+ document.getElementById("best").textContent=best;
+ localStorage.setItem("amCoins",coins);
+ localStorage.setItem("amBest",best);
+ localStorage.setItem("amLevel",highest);
+ localStorage.setItem("amOwned",JSON.stringify(owned));
+ localStorage.setItem("amSelected",selected);
+}
+
+function startGame(){
+ level=Math.max(1,level);
+ arrows=10;hits=0;shots=[];
+ paused=false;playing=true;completed=false;
+ target.x=700;target.y=210;
+ target.speed=Math.min(2.5+level*.35,8);
+ target.r=Math.max(35-level*.6,18);
+ document.getElementById("message").textContent="Shoot the target! You need 5 hits.";
+ updateStats();draw();
+}
+
+function drawBow(){
+ ctx.save();
+ ctx.translate(100,260);
+ ctx.strokeStyle=["#8b4513","#ffd700","#bd7aff","#70e1ff","#ff6688"][selected];
+ ctx.lineWidth=6;
+ ctx.beginPath();ctx.arc(0,0,55,-1.15,1.15);ctx.stroke();
+ ctx.strokeStyle="#fff";ctx.lineWidth=2;
+ ctx.beginPath();ctx.moveTo(25,-48);ctx.lineTo(25,48);ctx.stroke();
+ ctx.restore();
+}
+
+function drawTarget(){
+ ctx.save();
+ ctx.translate(target.x,target.y);
+ for(let i=0;i<4;i++){
+  ctx.beginPath();
+  ctx.arc(0,0,target.r*(1-i*.23),0,Math.PI*2);
+  ctx.fillStyle=["#e63946","#fff","#e63946","#fff"][i];
+  ctx.fill();
+ }
+ ctx.beginPath();ctx.arc(0,0,target.r*.12,0,Math.PI*2);
+ ctx.fillStyle="#ffd166";ctx.fill();
+ ctx.restore();
+}
+
+function draw(){
+ ctx.clearRect(0,0,900,450);
+ // landscape
+ ctx.fillStyle="#4caf50";ctx.fillRect(0,315,900,135);
+ ctx.fillStyle="#fff";ctx.font="20px Arial";
+ ctx.fillText("LEVEL "+level,20,35);
+ drawBow();drawTarget();
+
+ // arrow launcher line
+ ctx.strokeStyle="#9c5b20";ctx.lineWidth=4;
+ ctx.beginPath();ctx.moveTo(125,260);ctx.lineTo(170,260);ctx.stroke();
+
+ shots.forEach(a=>{
+  ctx.save();ctx.translate(a.x,a.y);
+  ctx.rotate(a.angle);
+  ctx.strokeStyle="#704214";ctx.lineWidth=4;
+  ctx.beginPath();ctx.moveTo(-25,0);ctx.lineTo(25,0);ctx.stroke();
+  ctx.fillStyle="#ddd";
+  ctx.beginPath();ctx.moveTo(25,0);ctx.lineTo(15,-5);ctx.lineTo(15,5);ctx.fill();
+  ctx.restore();
+ });
+
+ if(paused){
+  ctx.fillStyle="rgba(0,0,0,.55)";ctx.fillRect(0,0,900,450);
+  ctx.fillStyle="white";ctx.font="bold 45px Arial";
+  ctx.fillText("PAUSED",360,230);
+ }
+ if(completed){
+  ctx.fillStyle="rgba(0,0,0,.55)";ctx.fillRect(0,0,900,450);
+  ctx.fillStyle="#ffd166";ctx.font="bold 40px Arial";
+  ctx.fillText("LEVEL COMPLETED!",260,210);
+ }
+}
+
+function shoot(x,y){
+ if(!playing||paused||completed||arrows<=0)return;
+ arrows--;
+ let angle=Math.atan2(y-260,x-125);
+ let speed=12;
+ shots.push({x:125,y:260,vx:Math.cos(angle)*speed,
+ vy:Math.sin(angle)*speed,angle:angle});
+ updateStats();
+}
+
+canvas.addEventListener("click",e=>{
+ const rect=canvas.getBoundingClientRect();
+ const x=(e.clientX-rect.left)*900/rect.width;
+ const y=(e.clientY-rect.top)*450/rect.height;
+ shoot(x,y);
+});
+
+canvas.addEventListener("touchstart",e=>{
+ e.preventDefault();
+ const rect=canvas.getBoundingClientRect();
+ const t=e.touches[0];
+ shoot((t.clientX-rect.left)*900/rect.width,
+       (t.clientY-rect.top)*450/rect.height);
+},{passive:false});
+
+function gameLoop(){
+ if(playing&&!paused&&!completed){
+  target.x+=target.speed*target.dir;
+  if(target.x>850||target.x<550)target.dir*=-1;
+
+  shots.forEach(a=>{
+   a.x+=a.vx;a.y+=a.vy;
+   if(Math.hypot(a.x-target.x,a.y-target.y)<target.r){
+    a.hit=true;hits++;score+=10;coins+=5;
+    document.getElementById("message").textContent="🎯 Great shot! +10 points, +5 coins!";
+    if(score>best)best=score;
+    if(hits>=5)finishLevel();
+   }
+  });
+  shots=shots.filter(a=>!a.hit&&a.x<930&&a.y>-20&&a.y<470);
+
+  if(arrows===0&&shots.length===0&&!completed){
+   playing=false;
+   document.getElementById("message").textContent="Out of arrows! Press START / RETRY to try again.";
+  }
+  updateStats();
+ }
+ draw();
+ requestAnimationFrame(gameLoop);
+}
+
+function finishLevel(){
+ completed=true;playing=false;
+ let reward=level*20;
+ coins+=reward;
+ document.getElementById("message").textContent=
+ "🏆 Level "+level+" completed! Bonus: "+reward+" coins. Press NEXT LEVEL.";
+ updateStats();
+}
+
+function nextLevel(){
+ if(!completed){
+  document.getElementById("message").textContent="Complete the current level first!";
+  return;
+ }
+ level++;
+ highest=Math.max(highest,level);
+ startGame();
+ document.getElementById("message").textContent="Welcome to Level "+level+"! Targets are harder now.";
+}
+
+function togglePause(){
+ if(!playing)return;
+ paused=!paused;
+ document.getElementById("message").textContent=paused?"Game paused.":"Game resumed!";
+ draw();
+}
+
+function showShop(){
+ document.getElementById("shop").style.display="block";
+ renderShop();
+}
+function closeShop(){
+ document.getElementById("shop").style.display="none";
+}
+function renderShop(){
+ document.getElementById("shopCoins").textContent="Your coins: "+coins;
+ let html="";
+ bowNames.forEach((name,i)=>{
+  let status=owned.includes(i)?"OWNED": "Buy for "+bowPrices[i]+" coins";
+  html+="<p>"+name+" Bow — "+status+
+  (selected===i?" ⭐ SELECTED":"")+
+  ' <button onclick="chooseBow('+i+')">SELECT / BUY</button></p>';
+ });
+ document.getElementById("bowOptions").innerHTML=html;
+}
+function chooseBow(i){
+ if(!owned.includes(i)){
+  if(coins<bowPrices[i]){
+   alert("Not enough coins! Keep playing to earn more.");
+   return;
+  }
+  coins-=bowPrices[i];owned.push(i);
+ }
+ selected=i;updateStats();renderShop();
+}
+updateStats();
+startGame();
+gameLoop();
+</script>
+</body>
+</html>
